@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Memória de Acessibilidade</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #fefce8; }
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        .card {
+            background-color: #fde047; /* yellow-300 */
+            aspect-ratio: 1 / 1;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #78350f; /* amber-900 */
+            cursor: pointer;
+            transition: transform 0.3s, background-color 0.3s;
+            transform-style: preserve-3d;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 5px;
+            font-size: 0.8rem;
+        }
+        .card-back {
+            background-color: #fde047;
+            font-size: 1.5rem;
+        }
+        .card-front {
+            background-color: #fef9c3; /* yellow-100 */
+            color: #78350f;
+            transform: rotateY(180deg);
+            border: 2px solid #facc15;
+        }
+        .card.matched {
+            background-color: #10b981; /* emerald-500 */
+            cursor: default;
+            color: white;
+            box-shadow: none;
+            transform: scale(1.05);
+            pointer-events: none; /* Desativa eventos após o match */
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex items-center justify-center min-h-screen">
+    <div id="app" class="w-full max-w-3xl mx-auto bg-white rounded-2xl shadow-2xl p-6 md:p-10 text-center">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-amber-600 mb-2">🧠 Jogo da Inclusão Digital</h1>
+        <p class="text-center text-gray-600 mb-6">Encontre os pares entre termo e significado para aprender sobre Acessibilidade.</p>
+
+        <div id="game-board" class="mb-8">
+            <!-- Cards are injected here -->
+        </div>
+
+        <p class="text-xl font-bold text-gray-700">Pares Encontrados: <span id="match-counter" class="text-amber-600">0</span> / <span id="total-matches">0</span></p>
+        
+        <button id="reset-btn" class="bg-amber-500 text-white font-bold py-3 px-6 rounded-full mt-6 hover:bg-amber-600 transition">
+            Reiniciar Jogo
+        </button>
+
+        <!-- Mensagem de Vitória -->
+        <div id="win-message" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+            <div class="bg-white p-8 rounded-xl shadow-2xl text-center">
+                <h2 class="text-4xl font-extrabold text-green-600 mb-4">🏆 Parabéns!</h2>
+                <p class="text-xl text-gray-700">Você encontrou todos os pares de acessibilidade!</p>
+                <button onclick="resetGame()" class="bg-green-500 text-white font-bold py-3 px-6 rounded-full mt-6 hover:bg-green-600 transition">
+                    Jogar Novamente
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Definições dos conceitos de acessibilidade para o jogo da memória
+        const cardConcepts = [
+            { id: 1, term: "Alt Text", definition: "Texto alternativo para imagens, crucial para leitores de tela." },
+            { id: 2, term: "Contraste", definition: "Diferença de cor entre fundo e texto para facilitar a leitura." },
+            { id: 3, term: "Teclado", definition: "Capacidade de usar o site apenas com a tecla TAB e ENTER." },
+            { id: 4, term: "Legendas", definition: "Recurso que torna vídeos acessíveis para pessoas surdas ou com deficiência auditiva." },
+            { id: 5, term: "ARIA", definition: "Atributos para tornar conteúdos dinâmicos acessíveis a tecnologias assistivas." },
+            { id: 6, term: "Zoom", definition: "Garantia de que a página se amplie sem quebrar o layout (Reflow)." }
+        ];
+
+        const gameBoard = document.getElementById('game-board');
+        const matchCounterEl = document.getElementById('match-counter');
+        const totalMatchesEl = document.getElementById('total-matches');
+        const winMessageEl = document.getElementById('win-message');
+        const resetBtn = document.getElementById('reset-btn');
+
+        let deck = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let isWaiting = false;
+
+        function initializeGame() {
+            // 1. Criar o deck com pares (Termo e Definição)
+            deck = [];
+            cardConcepts.forEach(concept => {
+                deck.push({ id: concept.id, type: 'term', content: concept.term });
+                deck.push({ id: concept.id, type: 'definition', content: concept.definition });
+            });
+
+            // 2. Embaralhar o deck
+            deck.sort(() => Math.random() - 0.5);
+
+            // 3. Renderizar o tabuleiro
+            renderGame();
+
+            // 4. Resetar estados
+            flippedCards = [];
+            matchedPairs = 0;
+            isWaiting = false;
+            winMessageEl.classList.add('hidden');
+            totalMatchesEl.textContent = cardConcepts.length;
+            updateScore();
+        }
+
+        function renderGame() {
+            gameBoard.innerHTML = '';
+            deck.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'card';
+                cardEl.dataset.id = card.id;
+                cardEl.dataset.index = index;
+                
+                cardEl.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-face card-back">?</div>
+                        <div class="card-face card-front">${card.content}</div>
+                    </div>
+                `;
+
+                cardEl.addEventListener('click', () => flipCard(cardEl, card));
+                gameBoard.appendChild(cardEl);
+            });
+        }
+
+        function flipCard(cardEl, cardData) {
+            // Previne virar cartas enquanto espera ou se a carta já estiver virada/combinada
+            if (isWaiting || cardEl.classList.contains('flipped') || cardEl.classList.contains('matched')) return;
+
+            cardEl.classList.add('flipped');
+            flippedCards.push({ el: cardEl, data: cardData });
+
+            if (flippedCards.length === 2) {
+                isWaiting = true; // Bloqueia mais cliques
+                checkForMatch();
+            }
+        }
+
+        function checkForMatch() {
+            const [card1, card2] = flippedCards;
+
+            // Checa se os IDs são iguais E se um é Termo e o outro é Definição
+            if (card1.data.id === card2.data.id && card1.data.type !== card2.data.type) {
+                // Match encontrado
+                card1.el.classList.add('matched');
+                card2.el.classList.add('matched');
+                matchedPairs++;
+                updateScore();
+
+                if (matchedPairs === cardConcepts.length) {
+                    setTimeout(() => winMessageEl.classList.remove('hidden'), 500);
+                }
+                
+                resetFlipState();
+            } else {
+                // Não é um match
+                setTimeout(() => {
+                    card1.el.classList.remove('flipped');
+                    card2.el.classList.remove('flipped');
+                    resetFlipState();
+                }, 1000); // Tempo para o usuário ver o erro
+            }
+        }
+
+        function resetFlipState() {
+            flippedCards = [];
+            isWaiting = false;
+        }
+
+        function updateScore() {
+            matchCounterEl.textContent = matchedPairs;
+        }
+
+        window.resetGame = function() {
+            initializeGame();
+        }
+        
+        resetBtn.addEventListener('click', resetGame);
+        
+        // Iniciar o jogo na inicialização da página
+        document.addEventListener('DOMContentLoaded', initializeGame);
+    </script>
+</body>
+</html>
